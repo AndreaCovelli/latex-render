@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run every check regardless of changed paths
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check
+        uses: AndreaCovelli/repo-baseline/.github/actions/check@9e0b411baa11ff7100d9443ff421fbb3648606b1 # v3.0.0
+        with:
+          force: ${{ inputs.force == true && 'true' || 'false' }}
+          setup-task: setup
+          paths: |
+            .claude-plugin/**
+            .github/workflows/**
+            .mise/**
+            hooks/**
+            src/**
+            types/**
+            mise.lock
+            mise.toml
+            tsconfig.json

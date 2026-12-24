@@ -1,0 +1,45 @@
+[settings]
+lockfile = true
+
+[tools]
+node = "26.15.1"
+"npm:typescript" = "7.1.2"
+"github:kjanat/actionlint" = "1.17.1"
+
+# Not under [tools], where it would replace the contributor's own `claude` in
+# this folder.
+[vars]
+claude = "claude@2.1.358"
+
+[tasks.setup]
+description = "Install the Claude Code version the checks run"
+run = "mise install {{vars.claude}}"
+
+[tasks.test]
+description = "Run the tests"
+run = "mise exec {{vars.claude}} -- claude plugin test ."
+
+[tasks."check:plugin"]
+description = "Validate the plugin manifest and hooks"
+run = "mise exec {{vars.claude}} -- claude plugin validate ."
+
+[tasks."check:types"]
+description = "Type-check the converter"
+run = "tsc -p src"
+
+[tasks."check:types:all"]
+description = "Type-check everything; needs .claude-plugin/types, which Claude Code lays when it loads the mod"
+run = "tsc -p ."
+
+[tasks."check:actions"]
+description = "Lint GitHub Actions workflows"
+run = "actionlint"
+
+[tasks.check]
+description = "Run every check CI runs"
+run = [
+  { task = "check:plugin" },
+  { task = "check:types" },
+  { task = "check:actions" },
+  { task = "test" },
+]

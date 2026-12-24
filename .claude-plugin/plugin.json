@@ -1,6 +1,6 @@
 {
   "name": "latex-render",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Draws LaTeX math in Claude's replies as Unicode in the terminal",
   "author": { "name": "Andrea Covelli", "url": "https://github.com/AndreaCovelli" },
   "homepage": "https://github.com/AndreaCovelli/latex-render",

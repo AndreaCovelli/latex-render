@@ -99,10 +99,10 @@ export function arrange(items: readonly Node[], tight: boolean): Placed[] {
     }
     if (a.left !== 'bin') return
     // A sign, not an operation: it has no operand on one side.
-    if (OPENS_TERM.has(all[i - 1]?.right)) {
+    if (OPENS_TERM.has(before?.right)) {
       a.left = a.right = 'ord'
-      // After an operator name it may stand between two of them: max − min.
-      a.sign = all[i - 1]?.right !== 'op'
+      // A bare name can be a value, as in max − min. After ∑ or min_θ it is a sign.
+      a.sign = !(before?.right === 'op' && before.node.t !== 'scripts' && isWord(before.node))
       if (all[i + 1]) all[i + 1]!.glue = false
     } else if (ENDS_TERM.has(all[i + 1]?.left)) a.left = a.right = 'ord'
   })

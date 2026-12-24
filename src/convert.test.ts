@@ -75,6 +75,7 @@ test('the class of a symbol spaces it, not the spaces in the source', () => {
     // An operator with no operand on one side is a sign.
     ['a \\times -b', 'a × −b'], ['a = -b', 'a = −b'], ['x = \\pm 1', 'x = ±1'], ['(- a, - b)', '(−a, −b)'], ['x^{n - 1}', 'xⁿ⁻¹'], ['0^+', '0⁺'],
     ['-\\log p', '−log p'], ['a = -\\sum_i x', 'a = −∑ᵢ x'], ['a-\\log b', 'a − log b'], ['\\max - \\min', 'max − min'],
+    ['\\sum_i -\\log p_i', '∑ᵢ −log pᵢ'], ['\\min_\\theta -\\log p', 'min_θ −log p'],
     // Delimiters and punctuation.
     ['( a , b )', '(a, b)'], ['\\bigl| x \\bigr| - 1', '|x| − 1'], ['\\{x \\bigm| y\\}', '{x | y}'],
     // A plain bar opens or closes by where it stands.
@@ -244,6 +245,7 @@ test('inline: a script on a fraction or root takes parentheses', () => {
 test('display: \\\\ breaks lines, gather centres, ⟨⟩ at any height, $ inside \\text, \\tfrac, \\cancel', () => {
   const cases: [string, string[]][] = [
     ['a \\\\ b + c', ['  a', 'b + c']],
+    ['a \\\\[4pt] b + c', ['  a', 'b + c']], ['a \\\\*[-0.5em] b', ['a', 'b']], ['a \\\\[x] b', ['  a', '[x] b']],
     ['a &= b \\\\ c + d &= e', ['    a = b', 'c + d = e']],
     ['\\begin{gather} a \\\\ b + c \\end{gather}', ['  a', 'b + c']],
     ['\\left\\langle \\begin{matrix} a \\\\ b \\end{matrix} \\right\\rangle', ['╱ a ╲', '╲ b ╱']],

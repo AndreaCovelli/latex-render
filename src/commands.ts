@@ -28,7 +28,12 @@ for (const c of '$%&#_') define(c, () => text(c))
 define('{', () => text('{', 'open'))
 define('}', () => text('}', 'close'))
 define('|', () => text('‖'))
-define('\\', () => ({ t: 'sep', kind: 'row' }))
+// The extra space a \\[4pt] asks for is dropped: lines cannot be a fraction apart.
+define('\\', p => {
+  p.star()
+  p.match(/^\[\s*-?(?:\d+\.?\d*|\.\d+)\s*[a-z]{2}\s*\]/)
+  return { t: 'sep', kind: 'row' }
+})
 
 for (const c of ', : > ;'.split(' ')) define(c, () => space(1))
 COMMANDS.set(' ', () => space(1))

@@ -2,7 +2,7 @@
 // not here: it comes from symbols.ts, which the parser tries after this table.
 
 import { ACCENTS } from './accents.ts'
-import { isEmpty, row, space, text, Unsupported } from './ast.ts'
+import { isEmpty, itemsOf, row, space, text, Unsupported } from './ast.ts'
 import type { Corners, Node } from './ast.ts'
 import { withFont } from './fonts.ts'
 import type { Font } from './fonts.ts'
@@ -177,12 +177,12 @@ for (const [font, names] of Object.entries(FONTS) as [Font, string][]) define(na
 define('mathrm mathit mathnormal', p => p.readArg())
 
 define('text textrm textnormal textit textsf emph mbox hbox', p => p.readTextItems())
-define('textbf', p => withFont(p.readText(), 'bf'))
-define('texttt', p => withFont(p.readText(), 'tt'))
+define('textbf', p => p.readTextItems().map(n => withFont(n, 'bf')))
+define('texttt', p => p.readTextItems().map(n => withFont(n, 'tt')))
 
-// Colours are dropped, what they colour is kept.
+// Colours are dropped, what they colour is kept, spaced as if it had none.
 define('color', p => { p.skipOptional(); p.readRawGroup(); return [] })
-define('textcolor', p => { p.skipOptional(); p.readRawGroup(); return p.readArg() })
+define('textcolor', p => { p.skipOptional(); p.readRawGroup(); return itemsOf(p.readArg()) })
 define('colorbox', p => { p.skipOptional(); p.readRawGroup(); return p.readTextItems() })
 define('fcolorbox', p => { p.skipOptional(); p.readRawGroup(); p.readRawGroup(); return p.readTextItems() })
 

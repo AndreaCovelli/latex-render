@@ -36,6 +36,7 @@ export class Unsupported extends Error {}
 export const text = (s: string, cls: Cls = 'ord'): Node => ({ t: 'text', s, cls })
 export const space = (w: number): Node => ({ t: 'space', w })
 export const row = (items: Node[]): Node => (items.length === 1 ? items[0]! : { t: 'row', items })
+export const itemsOf = (n: Node): Node[] => (n.t === 'row' ? n.items : [n])
 
 // TeX's {}: takes no room, but an operator beside it has an operand.
 export const EMPTY = text('')

@@ -1,7 +1,7 @@
 // LaTeX math -> the tree in ast.ts. It decides what the source means, never
 // how it looks: no spacing, no drawing.
 
-import { EMPTY, isEmpty, row, space, text, Unsupported } from './ast.ts'
+import { EMPTY, isEmpty, itemsOf, row, space, text, Unsupported } from './ast.ts'
 import type { Node } from './ast.ts'
 import { COMMANDS } from './commands.ts'
 import { character, symbol } from './symbols.ts'
@@ -197,9 +197,13 @@ export class Parser {
 // x' -> x′, x'' -> x″
 const primes = (n: number): Node => text(n === 2 ? '″' : n === 3 ? '‴' : '′'.repeat(n))
 
-function addScript(items: Item[], side: 'sub' | 'sup', script: Node) {
-  // As in TeX, a space before a script is not part of what it is on.
+// As in TeX, a space before a script or \limits is not part of what it is on.
+function dropGlue(items: Item[]) {
   while (items.at(-1)?.t === 'glue') items.pop()
+}
+
+function addScript(items: Item[], side: 'sub' | 'sup', script: Node) {
+  dropGlue(items)
   const last = items.at(-1)
   if (!last || last.t === 'sep') items.push({ t: 'scripts', base: EMPTY, [side]: script })
   else items[items.length - 1] = last.t === 'scripts' && !last[side] ? { ...last, [side]: script } : { t: 'scripts', base: last, [side]: script }
@@ -207,6 +211,7 @@ function addScript(items: Item[], side: 'sub' | 'sup', script: Node) {
 
 // \limits or \nolimits after an operator.
 function setLimits(items: Item[], limits: boolean) {
+  dropGlue(items)
   const last = items.at(-1)
   const op = last?.t === 'sideset' ? last.base : last
   if (!last || (op?.t !== 'text' && op?.t !== 'atom') || op.cls !== 'op') return
@@ -237,12 +242,14 @@ function group(items: Item[]): Node {
 
 function env(name: string, items: Item[]): Node {
   const rows = splitRows(items)
-  return { t: 'env', name, rows: ALIGNED.has(name) ? rows.map(padCells) : rows }
+  if (ALIGNED.has(name)) return { t: 'env', name, rows: rows.map(padCells) }
+  // A multline breaks a formula: a + that starts a later line has its operand on the line before.
+  if (name === 'multline') return { t: 'env', name, rows: rows.map((r, k) => (k ? r.map(c => row([EMPTY, ...itemsOf(c)])) : r)) }
+  return { t: 'env', name, rows }
 }
 
 const padCells = (cells: Node[]): Node[] => cells.map((c, k) => {
-  const own = c.t === 'row' ? c.items : [c]
-  return row([...(k % 2 === 1 ? [EMPTY] : []), ...own, ...(k < cells.length - 1 ? [EMPTY] : [])])
+  return row([...(k % 2 === 1 ? [EMPTY] : []), ...itemsOf(c), ...(k < cells.length - 1 ? [EMPTY] : [])])
 })
 
 function splitRows(items: Item[]): Node[][] {

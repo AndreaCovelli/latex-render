@@ -15,6 +15,8 @@ type Atom = {
   // Whitespace in the source, and columns asked for by commands, before it.
   glue: boolean
   space: number
+  // A + or - that opens a term, drawn against what follows it.
+  sign?: boolean
 }
 
 // The classes a node shows to what is before and after it.
@@ -69,14 +71,38 @@ function atoms(items: readonly Node[]): Atom[] {
 const OPENS_TERM = new Set<Cls | undefined>([undefined, 'bin', 'op', 'rel', 'open', 'punct'])
 const ENDS_TERM = new Set<Cls | undefined>([undefined, 'rel', 'close', 'punct'])
 
+// The | or ‖ a node is, or has scripts on.
+function bar(n: Node): string | undefined {
+  if (n.t === 'scripts') return bar(n.base)
+  return n.t === 'text' && n.cls === 'ord' && /^[|‖]$/.test(n.s) ? n.s : undefined
+}
+
+const isSlash = (n: Node) => n.t === 'text' && n.s === '/'
+
 // `tight`: inside a fraction or a script, where operators take no space.
 export function arrange(items: readonly Node[], tight: boolean): Placed[] {
   const all = atoms(items)
+  const bars: string[] = []
   all.forEach((a, i) => {
+    // A bar opens where a term would start, and the next one like it after a
+    // term closes it: |x|. Any other bar stands between two terms: P(A|B).
+    const s = bar(a.node), before = all[i - 1]
+    if (s) {
+      if (a.node.t === 'text' && (OPENS_TERM.has(before?.right) || before?.node === EMPTY)) {
+        bars.push(s)
+        a.right = 'open'
+      } else if (bars.at(-1) === s) {
+        bars.pop()
+        a.left = a.right = 'close'
+      }
+      return
+    }
     if (a.left !== 'bin') return
     // A sign, not an operation: it has no operand on one side.
     if (OPENS_TERM.has(all[i - 1]?.right)) {
       a.left = a.right = 'ord'
+      // After an operator name it may stand between two of them: max − min.
+      a.sign = all[i - 1]?.right !== 'op'
       if (all[i + 1]) all[i + 1]!.glue = false
     } else if (ENDS_TERM.has(all[i + 1]?.left)) a.left = a.right = 'ord'
   })
@@ -91,7 +117,10 @@ function between(a: Atom | undefined, b: Atom, tight: boolean): number {
     const operator = a.right === 'rel' || a.right === 'bin' ? a : b
     return tight && !isWord(operator.node) ? 0 : 1
   }
-  // sin x and 2 sin x, but sin(x).
-  if ((a.right === 'op' && b.left !== 'open') || b.left === 'op') return 1
+  // sin x and 2 sin x, but sin(x) and n/log n.
+  if (isSlash(a.node) || isSlash(b.node)) return b.glue ? 1 : 0
+  if (a.right === 'op' && b.left !== 'open') return 1
+  // −log p: a sign, or the empty operand at an &, is no term to space it from.
+  if (b.left === 'op') return a.sign || a.node === EMPTY ? 0 : 1
   return b.glue ? 1 : 0
 }

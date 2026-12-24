@@ -1,31 +1,25 @@
 import { expect, test } from 'claude-code/testing'
-import { displayMath, inlineMath, renderMath } from './latex.ts'
-import { PORTED_SYMBOLS } from './symbols.ts'
-import { AMBIGUOUS, WIDE } from './widths.ts'
+import { displayMath, inlineMath } from './convert.ts'
+import { PORTED_SYMBOLS } from './generated/symbols.ts'
+import { AMBIGUOUS, WIDE } from './generated/widths.ts'
 
-test('an unknown command shows the LaTeX as written, backslashes kept', () => {
-  expect(renderMath('see $\\softplus(x)\\, y$ here')).toBe('see $\\\\softplus(x)\\\\, y$ here')
+test('unknown or malformed LaTeX throws', () => {
   expect(() => inlineMath('\\frac{a}{b')).toThrow()
   expect(() => inlineMath('\\left( x')).toThrow()
   expect(() => inlineMath('\\begin{tikzcd} a \\end{tikzcd}')).toThrow()
 })
 
-test('unknown display math becomes a code block of its source', () => {
-  expect(renderMath('$$\n\\foo{x}\n$$')).toBe('```\n$$\n\\foo{x}\n$$\n```\n')
-})
-
-test('fractions and scripts keep the spacing of the source', () => {
+test('operators are tight in fractions and scripts, whatever the source has', () => {
   expect(inlineMath('\\frac{a+b}{c}')).toBe('(a+b)/c')
-  expect(inlineMath('\\frac{a + b}{c}')).toBe('(a + b)/c')
+  expect(inlineMath('\\frac{a + b}{c}')).toBe('(a+b)/c')
   expect(inlineMath('a+b')).toBe('a + b')
   expect(displayMath('\\frac{n(n+1)}{2}')).toEqual(['n(n+1)', '──────', '  2'])
 })
 
-test('underbrace and overbrace draw a brace in display, and show their source inline', () => {
+test('underbrace and overbrace draw a brace in display, and throw inline', () => {
   expect(displayMath('\\underbrace{a+b}_{n}')).toEqual(['a + b', '╰─┬─╯', '  n'])
   expect(displayMath('\\overbrace{a+b}^{n}')).toEqual(['  n', '╭─┴─╮', 'a + b'])
   expect(() => inlineMath('\\underbrace{a+b}_{n}')).toThrow()
-  expect(renderMath('so $\\overbrace{a+b}^{n}$')).toBe('so $\\\\overbrace{a+b}^{n}$')
 })
 
 test('the ported table supplies symbols, with operators spaced', () => {
@@ -70,7 +64,46 @@ test('extensible arrows, substack and tag', () => {
   expect(displayMath('A \\xleftarrow[g]{h} B')).toEqual(['   h', 'A ←── B', '   g'])
   expect(inlineMath('\\substack{i<n \\\\ j<m}')).toBe('i < n, j < m')
   expect(displayMath('\\sum_{\\substack{i<n \\\\ j<m}} a')).toEqual([' ∑  a', 'i<n', 'j<m'])
-  expect(displayMath('x = 1 \\tag{1}')).toEqual(['x = 1     (1)'])
+  expect(displayMath('x = 1 \\tag{1}')).toEqual(['x = 1    (1)'])
+})
+
+test('the class of a symbol spaces it, not the spaces in the source', () => {
+  const cases: [string, string][] = [
+    // Binary operators and relations.
+    ['a+b=c', 'a + b = c'], ['a  +  b', 'a + b'], ['a*b', 'a ∗ b'], ['\\pi*r', 'π ∗ r'], ['x \\perp y', 'x ⊥ y'], ['a≤b', 'a ≤ b'],
+    ['x:=5', 'x := 5'], ['a <= b', 'a <= b'], ['a\\bmod b', 'a mod b'], ['\\frac{a \\bmod b}{c}', '(a mod b)/c'],
+    // An operator with no operand on one side is a sign.
+    ['a \\times -b', 'a × −b'], ['a = -b', 'a = −b'], ['x = \\pm 1', 'x = ±1'], ['(- a, - b)', '(−a, −b)'], ['x^{n - 1}', 'xⁿ⁻¹'], ['0^+', '0⁺'],
+    // Delimiters and punctuation.
+    ['( a , b )', '(a, b)'], ['\\bigl| x \\bigr| - 1', '|x| − 1'], ['\\{x \\bigm| y\\}', '{x | y}'],
+    // Function names and large operators.
+    ['2\\sin x\\cos y', '2 sin x cos y'], ['\\sin^2\\theta', 'sin² θ'], ['\\log(x)', 'log(x)'], ['\\operatorname{softmax}(x)', 'softmax(x)'],
+    // A command can give a class.
+    ['a \\mathrel{R} b', 'a R b'], ['a\\mathbin{\\circ}b', 'a ∘ b'], ['a\\mathord{+}b', 'a+b'],
+    // Between other terms the source decides, and a command always can.
+    ['f(x) dx', 'f(x) dx'], ['f(x)dx', 'f(x)dx'], ['x_{a\\,b}', 'x_(a b)'], ['a = \\quad b', 'a =  b'],
+  ]
+  for (const [tex, want] of cases) expect(inlineMath(tex)).toBe(want)
+  expect(displayMath('\\begin{aligned} a &= b \\\\ &- c \\end{aligned}')).toEqual(['a = b', '  − c'])
+  expect(displayMath('\\frac{1}{\\begin{pmatrix} a+b \\end{pmatrix}}')).toEqual(['    1', '─────────', '( a + b )'])
+})
+
+test('a font reaches everything inside it but scripts', () => {
+  expect(inlineMath('\\mathbf{\\frac{a}{b}}')).toBe('𝐚/𝐛')
+  expect(inlineMath('\\mathbf{\\sqrt{x}\\left(y\\right)\\hat{z}}')).toBe('√𝐱(𝐲)𝐳̂')
+  expect(inlineMath('\\mathbf{\\begin{pmatrix} a & b \\end{pmatrix}}')).toBe('(𝐚 𝐛)')
+  expect(inlineMath('\\mathbf{x_i^2}')).toBe('𝐱ᵢ²')
+  expect(inlineMath('\\textbf{a-b} \\texttt{a_b}')).toBe('𝐚-𝐛 𝚊_𝚋')
+})
+
+test('names: a star belongs to few commands, and object properties are no symbols', () => {
+  expect(inlineMath('\\hspace*{1em}x')).toBe('x')
+  expect(() => inlineMath('\\constructor')).toThrow()
+})
+
+test('primes are superscripts', () => {
+  expect(inlineMath("f'(x) + f''")).toBe('f′(x) + f″')
+  expect(inlineMath("x'_i")).toBe('xᵢ′')
 })
 
 test('\\colon is punctuation, \\lcm upright, \\sideset puts scripts at the corners', () => {
@@ -81,6 +114,7 @@ test('\\colon is punctuation, \\lcm upright, \\sideset puts scripts at the corne
   expect(inlineMath('\\sideset{_1^2}{_3^4}\\prod')).toBe('₁²∏₃⁴')
   expect(displayMath("\\sideset{}{'}\\sum_{n<k} a_n")).toEqual([' ∑′ aₙ', 'n<k'])
   expect(displayMath('\\sideset{_1^2}{_3^4}\\sum_{i=1}^{n} x')).toEqual(['  n', '₁²∑₃⁴ x', ' i=1'])
+  expect(displayMath("\\sideset{}{'}\\mathop{\\frac{a}{b}}_{n}")).toEqual([' a', '───′', ' b', ' n'])
   expect(() => inlineMath('\\sideset{a}{}\\sum')).toThrow()
 })
 
@@ -90,7 +124,6 @@ test('widths are terminal columns: wide glyphs take two, ambiguous ones two on r
   // Where ─ and │ are two columns, the box keeps its sides aligned: 8 columns each.
   expect(displayMath('\\boxed{x}', { ambiguousWide: true })).toEqual(['┌──┐', '│ x  │', '└──┘'])
   expect(displayMath('\\underbrace{a+b}_{n}', { ambiguousWide: true })).toEqual(['a + b', '╰┬╯', '  n'])
-  expect(renderMath('$$\\boxed{x}$$', { ambiguousWide: true })).toBe('```\n┌──┐\n│ x  │\n└──┘\n```\n')
 })
 
 test('the space after a command name is not math, as in TeX', () => {
@@ -101,37 +134,23 @@ test('the space after a command name is not math, as in TeX', () => {
   // Function names and big operators keep a space before an operand.
   expect(inlineMath('\\sin x + \\sin(x) + \\sin^2 x + \\sin \\theta')).toBe('sin x + sin(x) + sin² x + sin θ')
   expect(inlineMath('\\int f(x) \\, dx')).toBe('∫ f(x) dx')
-  // Operators keep it too, so spacing in scripts follows the source.
-  expect(inlineMath('\\lim_{x \\to 0} f')).toBe('lim_(x → 0) f')
+  expect(inlineMath('\\lim_{x \\to 0} f')).toBe('lim_(x→0) f')
   expect(inlineMath('\\lim_{x\\to0} f')).toBe('lim_(x→0) f')
-})
-
-test('text after a display block drawn mid-sentence starts its line with no space', () => {
-  expect(renderMath('roots $$x = \\frac{a}{b}$$ and more')).toBe('roots \n```\n     a\nx = ───\n     b\n```\nand more')
-  expect(renderMath('a $$\\foo{x}$$ b')).toBe('a \n```\n$$\\foo{x}$$\n```\nb')
-  expect(renderMath('a $$x + y$$ b')).toBe('a x + y b')
-  expect(renderMath('$$\\frac{a}{b}$$\nnext')).toBe('```\n a\n───\n b\n```\n\nnext')
-})
-
-test('a $ glued to a word opens math only for a script on that word', () => {
-  expect(renderMath('becomes "error$_{k+1}\\le$ error$_k$", which')).toBe('becomes "errorₖ₊₁ ≤ errorₖ", which')
-  expect(renderMath('x$^2$ and e$^{i\\pi}$')).toBe('x² and e^(iπ)')
-  expect(renderMath('a$b and c$d')).toBe('a$b and c$d')
-  expect(renderMath('perl foo$_ bar$ baz')).toBe('perl foo$_ bar$ baz')
 })
 
 // A piece of display math draws the same wherever it sits: in a fraction, a
 // box, delimiters, a root, a brace or a matrix cell, and beside other cells.
+// Pieces have no operator outside an environment: those are tight in a fraction.
 // Each wrapper puts the piece where a box can be stretched, centred or padded.
 test('a multi-line piece keeps its own layout inside any other construct', () => {
   const pieces = [
     "\\sum_{o' \\in N_k(o)} x", '\\sum_{i=1}^{n} x_i', "\\sideset{}{'}\\sum_{n<k} a_n", '\\prod_{j}^{m} y',
     '\\lim_{x \\to 0} f', '\\max_{x \\in X} f(x)', '\\sum_{\\substack{i<n \\\\ j<m}} a',
     '\\frac{a + b}{c}', '\\frac{\\frac{a}{b}}{c}', '\\sqrt{\\frac{a}{b}}', '\\boxed{\\frac{1}{2}}',
-    '\\left(\\frac{a}{b}\\right)^2', '\\underbrace{a + b}_{n}', 'A \\xleftarrow[g]{h} B', '\\binom{n}{k}',
+    '\\left(\\frac{a}{b}\\right)^2', '\\underbrace{abc}_{n}', '\\xleftarrow[g]{h}', '\\binom{n}{k}',
     '\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}', '\\begin{cases} a & x > 0 \\\\ b & x \\le 0 \\end{cases}',
     '\\left\\langle \\begin{matrix} a \\\\ b \\end{matrix} \\right\\rangle', '\\cancel{\\frac{a}{b}}',
-    '\\text{if $\\frac{a}{b} > 0$}', '\\begin{gathered} a = b \\\\ c + d = \\frac{e}{f} \\end{gathered}',
+    '\\text{if $\\frac{a}{b}$}', '\\begin{gathered} a = b \\\\ c + d = \\frac{e}{f} \\end{gathered}',
   ]
   const wide = 'w'.repeat(20)
   const wrappers = [
@@ -203,20 +222,13 @@ test('tall bases, nested fractions and accents over several lines', () => {
   expect(() => displayMath('\\hat{\\frac{a}{b}}')).toThrow()
 })
 
-test('inline: a script on a fraction or root takes parentheses; operators space as the source', () => {
+test('inline: a script on a fraction or root takes parentheses', () => {
   const cases: [string, string][] = [
     ['\\frac{a}{b}^2', '(a/b)²'], ['\\frac{a+b}{c}^2', '((a+b)/c)²'], ['\\frac{1}{2}^n', '½ⁿ'],
     ['\\sqrt{x}^2', '(√x)²'], ['\\sqrt{2}', '√2'],
-    ['\\sum_{i\\in S} x', '∑_(i∈S) x'], ['\\sum_{i \\in S} x', '∑_(i ∈ S) x'],
+    ['\\sum_{i\\in S} x', '∑_(i∈S) x'], ['\\sum_{i \\in S} x', '∑_(i∈S) x'],
   ]
   for (const [tex, want] of cases) expect(inlineMath(tex)).toBe(want)
-})
-
-test('display math in a list item or a quote stays in it', () => {
-  expect(renderMath('1. $$x = \\frac{1}{2}$$')).toBe('1. ```\n        1\n   x = ───\n        2\n   ```\n')
-  expect(renderMath('  - $$\\frac{a}{b}$$ tail')).toBe('  - ```\n     a\n    ───\n     b\n    ```\n    tail')
-  expect(renderMath('> $$\n> \\frac{a}{b}\n> $$\n> after')).toBe('> ```\n>  a\n> ───\n>  b\n> ```\n>\n> after')
-  expect(renderMath('> quote $$\\frac{a}{b}$$')).toBe('> quote \n> ```\n>  a\n> ───\n>  b\n> ```\n')
 })
 
 test('display: \\\\ breaks lines, gather centres, ⟨⟩ at any height, $ inside \\text, \\tfrac, \\cancel', () => {
@@ -233,12 +245,10 @@ test('display: \\\\ breaks lines, gather centres, ⟨⟩ at any height, $ inside
   for (const [tex, want] of cases) expect(displayMath(tex)).toEqual(want)
 })
 
-test('inline: transposes, gradients, partials, a script before a word, $ before an ordinal suffix', () => {
+test('inline: transposes, gradients, partials', () => {
   const cases: [string, string][] = [
     ['A^\\top', 'Aᵀ'], ['\\nabla_\\theta J(\\theta)', '∇_θ J(θ)'], ['\\frac{\\partial L}{\\partial w}', '∂L/∂w'],
     ['x_{\\alpha -1}', 'x_(α−1)'], ['\\text{if $x_1 > 0$}', 'if x₁ > 0'], ['\\text{costs \\$5}', 'costs $5'],
   ]
   for (const [tex, want] of cases) expect(inlineMath(tex)).toBe(want)
-  expect(renderMath('the $k$th entry')).toBe('the kth entry')
-  expect(renderMath('a$b and c$d')).toBe('a$b and c$d')
 })

@@ -1,6 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
-import { renderMath } from './latex.ts'
+import { renderMath } from '../src/markdown.ts'
 
 // Whether this session shows replies as their LaTeX source (`/latex-render source`).
 // Reading it while drawing makes a switch redraw every reply.

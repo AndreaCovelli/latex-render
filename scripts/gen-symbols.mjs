@@ -1,9 +1,9 @@
-// Builds hooks/symbols.ts from markview.nvim's TeX entries and render-latex.nvim's symbols,
-// with operator classes from unicode-math. Fetch the three inputs first:
+// Builds src/generated/symbols.ts from markview.nvim's TeX entries and render-latex.nvim's symbols,
+// with math classes from unicode-math. Fetch the three inputs first:
 //   https://raw.githubusercontent.com/OXY2DEV/markview.nvim/<rev>/lua/markview/symbols.lua
 //   https://raw.githubusercontent.com/AndreaCovelli/render-latex.nvim/<rev>/lua/render_latex/unicode.lua
-//   https://raw.githubusercontent.com/latex3/unicode-math/main/unicode-math-table.tex
-// then: MV_REV=<rev> RL_REV=<rev> node scripts/gen-symbols.mjs symbols.lua unicode.lua unicode-math-table.tex hooks/symbols.ts
+//   https://raw.githubusercontent.com/latex3/unicode-math/<rev>/unicode-math-table.tex
+// then: MV_REV=<rev> RL_REV=<rev> UM_REV=<rev> node scripts/gen-symbols.mjs symbols.lua unicode.lua unicode-math-table.tex src/generated/symbols.ts
 // (VERBOSE=1 lists the entries left out.)
 import fs from 'fs'
 const [mvPath, rlPath, umPath, out] = process.argv.slice(2)
@@ -51,12 +51,14 @@ for (const [src, map] of [['markview', mv], ['render-latex', rl]]) {
   }
 }
 
-const ops = new Set()
-for (const m of fs.readFileSync(umPath, 'utf8').matchAll(/\\UnicodeMathSymbol\{"([0-9A-F]+)\}\{[^}]*\}\{\\math(rel|bin)\}/g)) {
+// The radicals are \mathopen in unicode-math, which draws them as delimiters; here they are ordinary.
+const RADICALS = new Set(['√', '∛', '∜', '⟌'])
+const glyphs = new Set([...merged.values()].map(v => Array.from(v)[0]))
+const classes = { op: new Set(), bin: new Set(), rel: new Set(), open: new Set(), close: new Set() }
+for (const m of fs.readFileSync(umPath, 'utf8').matchAll(/\\UnicodeMathSymbol\{"([0-9A-F]+)\}\{[^}]*\}\{\\math(op|bin|rel|open|close)\}/g)) {
   const ch = String.fromCodePoint(parseInt(m[1], 16))
-  if (ch > '\x7f') ops.add(ch)
+  if (ch > '\x7f' && glyphs.has(ch) && !RADICALS.has(ch)) classes[m[2]].add(ch)
 }
-const used = new Set([...merged.values()].map(v => Array.from(v)[0]).filter(c => c && ops.has(c)))
 
 const keys = [...merged.keys()].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'case' }) || (a < b ? -1 : 1))
 const body = []
@@ -67,18 +69,18 @@ for (const k of keys) {
   lineBuf += item
 }
 body.push(lineBuf)
-const opList = [...used].sort().join('')
+const classList = Object.entries(classes).map(([c, set]) => `  ${c}: '${[...set].sort().join('')}',`)
 
-fs.writeFileSync(out, `// Generated: TeX command names -> Unicode symbols. Do not edit by hand; latex.ts's own
-// OWN_SYMBOLS table overrides these entries.
+fs.writeFileSync(out, `// Generated: TeX command names -> Unicode symbols. Do not edit by hand;
+// OWN_SYMBOLS in ../symbols.ts overrides these entries.
 //
 // Sources (both Apache-2.0, see NOTICE), converted to TypeScript and filtered:
 // - markview.nvim, lua/markview/symbols.lua (symbols.entries), commit ${process.env.MV_REV}
 //   Copyright the markview.nvim authors, https://github.com/OXY2DEV/markview.nvim
 // - render-latex.nvim, lua/render_latex/unicode.lua (symbols), commit ${process.env.RL_REV}
 //   Copyright Andrea Covelli, https://github.com/AndreaCovelli/render-latex.nvim
-// Operator classes: the characters unicode-math (https://github.com/latex3/unicode-math)
-// classes as \\mathrel or \\mathbin, which LaTeX spaces.
+// Math classes: unicode-math, unicode-math-table.tex, commit ${process.env.UM_REV}
+//   https://github.com/latex3/unicode-math
 //
 // Kept: names a backslash command can reach ([A-Za-z]+) whose value is one
 // single-width character (plus combining marks), or spacing.
@@ -87,8 +89,10 @@ export const PORTED_SYMBOLS: Record<string, string> = {
 ${body.join('\n')}
 }
 
-// Relations and binary operators among the values above.
-export const OPERATOR_CHARS = '${opList.replace(/[\\']/g, '\\$&')}'
+// The values above that TeX classes as something other than ordinary, by class.
+export const CLASS_CHARS = {
+${classList.join('\n')}
+}
 `)
-console.error(`markview ${mv.size}, render-latex ${rl.size}, kept ${merged.size}, operators ${used.size}, dropped ${dropped.length}`)
+console.error(`markview ${mv.size}, render-latex ${rl.size}, kept ${merged.size}, classed ${Object.values(classes).reduce((n, c) => n + c.size, 0)}, dropped ${dropped.length}`)
 if (process.env.VERBOSE) console.error(dropped.join('\n'))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes hooks/widths.ts: the terminal column ranges of Unicode characters.
+"""Writes src/generated/widths.ts: the terminal column ranges of Unicode characters.
 
-Usage: python3 -I scripts/gen-widths.py hooks/widths.ts
+Usage: python3 -I scripts/gen-widths.py src/generated/widths.ts
 
 Reads Python's own unicodedata (its version is stamped in the header), so the
 output follows the Unicode version of the Python that runs it.

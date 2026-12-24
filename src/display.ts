@@ -10,11 +10,12 @@ import { arrange, opens } from './spacing.ts'
 import type { Placed } from './spacing.ts'
 import type { Width } from './width.ts'
 
-// The operator of `n` when display math puts its scripts above and below it.
+// The operator of `n` when display math puts its scripts above and below it:
+// it takes limits, or \overset or \underset put them there.
 function limitsOp(n: Node): Node | undefined {
   if (n.t !== 'scripts') return undefined
   const op = n.base.t === 'sideset' ? n.base.base : n.base
-  return (op.t === 'text' || op.t === 'atom') && op.limits ? op : undefined
+  return (op.t === 'text' || op.t === 'atom') && op.cls === 'op' && (n.stacked || op.limits) ? op : undefined
 }
 
 export function displayRenderer(width: Width): (n: Node, tight: boolean) => Box {

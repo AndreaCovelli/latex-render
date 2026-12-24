@@ -74,10 +74,16 @@ test('the class of a symbol spaces it, not the spaces in the source', () => {
     ['x:=5', 'x := 5'], ['a <= b', 'a <= b'], ['a\\bmod b', 'a mod b'], ['\\frac{a \\bmod b}{c}', '(a mod b)/c'],
     // An operator with no operand on one side is a sign.
     ['a \\times -b', 'a × −b'], ['a = -b', 'a = −b'], ['x = \\pm 1', 'x = ±1'], ['(- a, - b)', '(−a, −b)'], ['x^{n - 1}', 'xⁿ⁻¹'], ['0^+', '0⁺'],
+    ['-\\log p', '−log p'], ['a = -\\sum_i x', 'a = −∑ᵢ x'], ['a-\\log b', 'a − log b'], ['\\max - \\min', 'max − min'],
     // Delimiters and punctuation.
     ['( a , b )', '(a, b)'], ['\\bigl| x \\bigr| - 1', '|x| − 1'], ['\\{x \\bigm| y\\}', '{x | y}'],
+    // A plain bar opens or closes by where it stands.
+    ['|\\sin x|', '|sin x|'], ['\\|\\sum_i x_i\\|_2', '‖∑ᵢ xᵢ‖₂'], ['|x| \\log x', '|x| log x'], ['|-5| - 1', '|−5| − 1'],
+    ['||x| - |y||', '||x| − |y||'], ['P(A | B)', 'P(A | B)'], ['\\log |x|', 'log |x|'],
     // Function names and large operators.
-    ['2\\sin x\\cos y', '2 sin x cos y'], ['\\sin^2\\theta', 'sin² θ'], ['\\log(x)', 'log(x)'], ['\\operatorname{softmax}(x)', 'softmax(x)'],
+    ['2\\sin x\\cos y', '2 sin x cos y'], ['\\sin^2\\theta', 'sin² θ'], ['\\log(x)', 'log(x)'], ['O(n/\\log n)', 'O(n/log n)'], ['\\operatorname{softmax}(x)', 'softmax(x)'],
+    // A font or a colour leaves the spacing alone.
+    ['\\textbf{if } x', '𝐢𝐟 x'], ['\\textcolor{red}{\\text{if }} x', 'if x'], ['a \\textcolor{red}{+ b}', 'a + b'],
     // A command can give a class.
     ['a \\mathrel{R} b', 'a R b'], ['a\\mathbin{\\circ}b', 'a ∘ b'], ['a\\mathord{+}b', 'a+b'],
     // Between other terms the source decides, and a command always can.
@@ -85,6 +91,8 @@ test('the class of a symbol spaces it, not the spaces in the source', () => {
   ]
   for (const [tex, want] of cases) expect(inlineMath(tex)).toBe(want)
   expect(displayMath('\\begin{aligned} a &= b \\\\ &- c \\end{aligned}')).toEqual(['a = b', '  − c'])
+  expect(displayMath('\\begin{aligned} & \\log x \\\\ & y \\end{aligned}')).toEqual(['log x', 'y'])
+  expect(displayMath('\\begin{multline} a + b \\\\ + c \\end{multline}')).toEqual(['a + b', ' + c'])
   expect(displayMath('\\frac{1}{\\begin{pmatrix} a+b \\end{pmatrix}}')).toEqual(['    1', '─────────', '( a + b )'])
 })
 
@@ -200,6 +208,8 @@ test('operators with limits: \\limits, \\nolimits, \\operatorname* and the space
     ['\\int\\limits_0^1 f', ['1', '∫ f', '0']],
     ['\\sum\\nolimits_{i} x', ['∑ᵢ x']],
     ['\\operatorname*{argmax}_{x} f', ['argmax f', '  x']],
+    ['\\operatorname{argmax} \\limits_{x} f', ['argmax f', '  x']],
+    ['\\underset{x}{\\operatorname{argmin}} f', ['argmin f', '  x']],
     ['\\sum_{i}x', ['∑ x', 'i']],
     ['\\sum_{i}, x', ['∑, x', 'i']],
     ['\\lim_{n}\\frac{1}{n}', ['     1', 'lim ───', ' n   n']],
